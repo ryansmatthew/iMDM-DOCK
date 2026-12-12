@@ -1,0 +1,14 @@
+.venv/
+.pytest_cache/
+__pycache__/
+*.pyc
+build/
+dist/
+*.egg-info/
+test-results.xml
+# Never store release signing keys in a repository or a packaged application.
+*.pem
+*.key
+release-keys/
+# The recovered module contains embedded signing material. Review before sharing.
+imdm_dock/core/_server.py

@@ -1,0 +1,34 @@
+# Reconstructed packaging metadata; the original build files were not in the MSI.
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "imdm-dock-recovered"
+version = "2.0.3"
+description = "Recovered iMDM Dock desktop application; see recovery validation reports"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "PySide6==6.11.1",
+    "pymobiledevice3==10.1.0",
+    "cryptography==50.0.0",
+    "pycryptodome==3.23.0",
+    "iOSbackup==0.9.925",
+    "NSKeyedUnArchiver",
+    "certifi",
+]
+
+[project.gui-scripts]
+imdm-dock = "app:main"
+
+[tool.setuptools]
+py-modules = ["app"]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["imdm_dock*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+imdm_dock = ["gui/assets/*", "gui/assets/fonts/*", "templates/ios17plus/*", "templates/ios17plus/*/*"]
