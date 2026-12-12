@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -72,6 +73,23 @@ def test_signed_newer_release_is_discovered(monkeypatch):
     assert info is not None
     assert info.version == '2.1.4'
     assert info.asset_name == 'iMDM-Dock-2.1.4-win-x64.msi'
+
+
+def test_api_403_falls_back_to_signed_latest_assets(monkeypatch, tmp_path):
+    _release_data, manifest, signature, payload = _signed_release(monkeypatch)
+    name = 'iMDM-Dock-2.1.4-win-x64.msi'
+    opener = _opener({
+        update.GITHUB_API: urllib.error.HTTPError(update.GITHUB_API, 403, 'rate limited', {}, None),
+        f'{update.LATEST_DOWNLOAD}/update-manifest.json': manifest,
+        f'{update.LATEST_DOWNLOAD}/update-manifest.sig': signature,
+        f'{update.LATEST_DOWNLOAD}/{name}': payload,
+    })
+
+    info = update.check_for_update('2.0.3', opener=opener)
+    assert info is not None
+    assert info.version == '2.1.4'
+    target = update.download_update(info, opener=opener, destination=tmp_path / name)
+    assert target.read_bytes() == payload
 
 
 def test_old_or_equal_release_is_not_offered(monkeypatch):

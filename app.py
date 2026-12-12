@@ -73,7 +73,7 @@ def run_gate(app_version: str) -> StartupGate | None:
     else:
         error = gate.error
         log.warning('cổng khởi động FAIL — %s: %s | %s', error.code if error else '?', error.message if error else '?', error.detail if error else '')
-        if error is not None and error.code in FATAL_ERRORS:
+        if gate.version.update_required or (error is not None and error.code in FATAL_ERRORS):
             UpdateRequiredDialog(app_version, gate.version).exec()
             return
         else:

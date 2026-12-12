@@ -21,6 +21,7 @@ from .update_public_key import PUBLIC_KEY_B64
 
 GITHUB_REPOSITORY = 'ryansmatthew/iMDM-DOCK'
 GITHUB_API = f'https://api.github.com/repos/{GITHUB_REPOSITORY}/releases/latest'
+LATEST_DOWNLOAD = f'https://github.com/{GITHUB_REPOSITORY}/releases/latest/download'
 MSI_NAME_RE = re.compile(r'^iMDM-Dock-([0-9]+(?:\.[0-9]+){1,3})-win-x64\.msi$')
 MAX_MANIFEST_BYTES = 16 * 1024
 MAX_SIGNATURE_BYTES = 1024
@@ -30,6 +31,10 @@ REQUEST_TIMEOUT = 20
 
 class UpdateError(RuntimeError):
     """An update cannot safely be offered or installed."""
+
+
+class GitHubApiLimited(UpdateError):
+    """The anonymous GitHub API quota is exhausted."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +72,8 @@ def _request(url: str, *, opener: Callable[..., object]=urllib.request.urlopen) 
                 raise UpdateError('Phản hồi cập nhật quá lớn.')
             data = response.read(MAX_MANIFEST_BYTES + 1)
     except urllib.error.HTTPError as error:
+        if error.code == 403 and url == GITHUB_API:
+            raise GitHubApiLimited('GitHub API đang giới hạn truy cập.') from error
         if error.code == 404:
             raise UpdateError('Chưa có GitHub Release nào được công bố.') from error
         raise UpdateError(f'Không kiểm tra được bản cập nhật (HTTP {error.code}).') from error
@@ -129,10 +136,37 @@ def _verified_manifest(manifest: bytes, signature: bytes) -> dict:
     return _json(manifest)
 
 
+def _direct_update(current_version: str, *, opener: Callable[..., object]) -> UpdateInfo | None:
+    """Use signed latest-release assets when GitHub's anonymous API is rate-limited."""
+    manifest = _request(f'{LATEST_DOWNLOAD}/update-manifest.json', opener=opener)
+    signature = _request(f'{LATEST_DOWNLOAD}/update-manifest.sig', opener=opener)
+    if len(signature) > MAX_SIGNATURE_BYTES:
+        raise UpdateError('Chữ ký cập nhật quá lớn.')
+    data = _verified_manifest(manifest, signature)
+    required = {'version', 'asset_name', 'sha256', 'size'}
+    if set(data) != required:
+        raise UpdateError('Manifest cập nhật có trường không hợp lệ.')
+    version = data['version']
+    name = data['asset_name']
+    digest = data['sha256']
+    size = data['size']
+    if not isinstance(version, str) or not isinstance(name, str) or not isinstance(digest, str) or not isinstance(size, int):
+        raise UpdateError('Manifest cập nhật không hợp lệ.')
+    match = MSI_NAME_RE.fullmatch(name)
+    if match is None or match.group(1) != version or not re.fullmatch(r'[0-9a-f]{64}', digest) or not 0 < size <= MAX_MSI_BYTES:
+        raise UpdateError('Manifest cập nhật không an toàn.')
+    if not is_newer(version, current_version):
+        return None
+    return UpdateInfo(version, f'v{version}', '', name, f'{LATEST_DOWNLOAD}/{name}', digest, size)
+
+
 def check_for_update(current_version: str, *, opener: Callable[..., object]=urllib.request.urlopen) -> UpdateInfo | None:
     """Fetch and verify the latest stable release; failures never permit install."""
     _version(current_version)
-    release = _json(_request(GITHUB_API, opener=opener))
+    try:
+        release = _json(_request(GITHUB_API, opener=opener))
+    except GitHubApiLimited:
+        return _direct_update(current_version, opener=opener)
     if release.get('draft') is not False or release.get('prerelease') is not False:
         raise UpdateError('GitHub Release mới nhất chưa phải bản stable công khai.')
     tag = release.get('tag_name')
