@@ -231,6 +231,23 @@ def download_update(info: UpdateInfo, *, opener: Callable[..., object]=urllib.re
 
 
 def launch_msi_after_exit(msi: Path, parent_pid: int | None=None) -> None:
+    """Open the verified MSI with full Windows Installer UI."""
+    if sys.platform != 'win32':
+        raise UpdateError('Chỉ hỗ trợ cài MSI tự động trên Windows.')
+    path = Path(msi).resolve()
+    if not path.is_file() or path.suffix.lower() != '.msi':
+        raise UpdateError('Không tìm thấy MSI đã xác minh.')
+    try:
+        subprocess.Popen(
+            ['msiexec.exe', '/i', str(path), '/norestart'],
+            close_fds=True,
+            creationflags=getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0),
+        )
+    except OSError as error:
+        raise UpdateError('Không thể khởi chạy Windows Installer.') from error
+
+
+def _launch_msi_after_exit_legacy(msi: Path, parent_pid: int | None=None) -> None:
     """Create a temporary cmd helper so msiexec starts after this frozen EXE exits."""
     if sys.platform != 'win32':
         raise UpdateError('Chỉ hỗ trợ cài MSI tự động trên Windows.')

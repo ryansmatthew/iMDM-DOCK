@@ -150,7 +150,7 @@ def test_version_order(candidate, current, expected):
     assert update.is_newer(candidate, current) is expected
 
 
-def test_installer_helper_waits_for_parent_then_runs_verified_msi(monkeypatch, tmp_path):
+def test_installer_opens_verified_msi_with_full_ui(monkeypatch, tmp_path):
     msi = tmp_path / 'iMDM-Dock-2.1.4-win-x64.msi'
     msi.write_bytes(b'msi')
     calls = []
@@ -158,20 +158,13 @@ def test_installer_helper_waits_for_parent_then_runs_verified_msi(monkeypatch, t
     def fake_popen(command, **kwargs):
         calls.append((command, kwargs))
 
-    monkeypatch.setattr(update.tempfile, 'gettempdir', lambda: str(tmp_path))
     monkeypatch.setattr(update.subprocess, 'Popen', fake_popen)
     update.launch_msi_after_exit(msi, parent_pid=4242)
 
     assert len(calls) == 1
     command, kwargs = calls[0]
-    assert command[:3] == ['cmd.exe', '/d', '/c']
+    assert command == ['msiexec.exe', '/i', str(msi.resolve()), '/norestart']
     assert kwargs['close_fds'] is True
-    helper = Path(command[3])
-    helper_text = helper.read_text(encoding='ascii')
-    assert 'set "PARENT_PID=4242"' in helper_text
-    assert 'goto wait_for_parent' in helper_text
-    assert f'msiexec.exe /i "{msi.resolve()}" /passive /norestart' in helper_text
-    helper.unlink()
 
 
 def test_installer_helper_rejects_missing_msi(tmp_path):
